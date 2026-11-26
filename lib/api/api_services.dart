@@ -1,0 +1,202 @@
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:http/http.dart' as http;
+
+import 'package:movies_app/api/movie_detailed_response/movie.dart';
+import 'package:movies_app/api/movie_detailed_response/movie_detailed_response.dart';
+import 'package:movies_app/api/movie_response/movies.dart';
+import 'package:movies_app/api/movie_response/movies_response.dart';
+
+class ApiServices {
+  static const String _authority = "yts.am";
+
+  static const String _moviesEndPoint =
+      "/api/v2/list_movies.json";
+
+  static const String _movieDetailsEndPoint =
+      "/api/v2/movie_details.json";
+
+  static const String _movieSuggestions =
+      "/api/v2/movie_suggestions.json";
+
+  static Future<Map<String, dynamic>?> _getServerResponse(
+      Uri url) async {
+    try {
+      final serverResponse = await http
+          .get(url)
+          .timeout(const Duration(seconds: 25));
+
+      if (serverResponse.statusCode == 200) {
+        return jsonDecode(serverResponse.body)
+        as Map<String, dynamic>;
+      } else {
+        throw Exception("Failed to load data");
+      }
+    } on SocketException {
+      throw Exception("No internet connection");
+    } on TimeoutException {
+      throw Exception("Request timed out");
+    } on FormatException {
+      throw Exception("Invalid response format");
+    }
+  }
+
+  static Future<MoviesResponse> getMovieResponse() async {
+    Uri url = Uri.https(_authority, _moviesEndPoint);
+
+    final json = await _getServerResponse(url);
+
+    if (json != null) {
+      return MoviesResponse.fromJson(json);
+    }
+
+    return MoviesResponse(
+      status: 'error',
+      statusMessage: 'Failed to load movies',
+    );
+  }
+
+  static Future<MoviesResponse> getMoviesByGenre(
+      String genre) async {
+    Uri url = Uri.https(
+      _authority,
+      _moviesEndPoint,
+      {'genre': genre},
+    );
+
+    final json = await _getServerResponse(url);
+
+    if (json != null) {
+      return MoviesResponse.fromJson(json);
+    }
+
+    return MoviesResponse(
+      status: 'error',
+      statusMessage: 'Failed to load movies',
+    );
+  }
+
+  static Future<MoviesResponse> searchMovies(
+      String query) async {
+    Uri url = Uri.https(
+      _authority,
+      _moviesEndPoint,
+      {'query_term': query},
+    );
+
+    final json = await _getServerResponse(url);
+
+    if (json != null) {
+      return MoviesResponse.fromJson(json);
+    }
+
+    return MoviesResponse(
+      status: 'error',
+      statusMessage: 'Failed to search movies',
+    );
+  }
+
+  static Future<MoviesResponse> getMovieSuggestions(
+      String movieId) async {
+    Uri url = Uri.https(
+      _authority,
+      _movieSuggestions,
+      {'movie_id': movieId},
+    );
+
+    final json = await _getServerResponse(url);
+
+    if (json != null) {
+      return MoviesResponse.fromJson(json);
+    }
+
+    return MoviesResponse(
+      status: 'error',
+      statusMessage: 'Failed to load suggestions',
+    );
+  }
+
+  static Future<MovieDetailedResponse> getMovieDetails(
+      String movieId) async {
+    Uri url = Uri.https(
+      _authority,
+      _movieDetailsEndPoint,
+      {
+        'movie_id': movieId,
+        'with_images': 'true',
+        'with_cast': 'true',
+      },
+    );
+
+    final json = await _getServerResponse(url);
+
+    if (json != null) {
+      MovieDetailedResponse movieDetailedResponse =
+      MovieDetailedResponse.fromJson(json);
+
+      try {
+        final suggestions = await getMovieSuggestions(movieId);
+
+        final List<Movie> similarMovies =
+        (suggestions.data?.movies ?? []).map<Movie>((movie) {
+          return Movie(
+            id: movie.id,
+            url: movie.url,
+            imdbCode: movie.imdbCode,
+            title: movie.title,
+            titleEnglish: movie.titleEnglish,
+            titleLong: movie.titleLong,
+            slug: movie.slug,
+            year: movie.year,
+            rating: movie.rating,
+            runtime: movie.runtime,
+            genres: movie.genres,
+            descriptionFull: movie.descriptionFull,
+            ytTrailerCode: movie.ytTrailerCode,
+            language: movie.language,
+            mpaRating: movie.mpaRating,
+            backgroundImage: movie.backgroundImage,
+            backgroundImageOriginal: movie.backgroundImageOriginal,
+            smallCoverImage: movie.smallCoverImage,
+            mediumCoverImage: movie.mediumCoverImage,
+            largeCoverImage: movie.largeCoverImage,
+            dateUploaded: movie.dateUploaded,
+            dateUploadedUnix: movie.dateUploadedUnix,
+          );
+        }).toList();
+
+        movieDetailedResponse.data!.movie!.similarMovies =
+            similarMovies;
+      } catch (e) {
+        movieDetailedResponse.data?.movie?.similarMovies = [];
+      }
+
+      return movieDetailedResponse;
+    }
+
+    return MovieDetailedResponse(
+      status: 'error',
+      statusMessage: 'Failed to load details',
+    );
+  }
+
+  static Future<Movies?> getMovieById(
+      String movieId) async {
+    Uri url = Uri.https(
+      _authority,
+      _moviesEndPoint,
+      {'movie_id': movieId},
+    );
+
+    final json = await _getServerResponse(url);
+
+    if (json != null) {
+      return Movies.fromJson(json);
+    }
+
+    return null;
+  }
+}
